@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Price History - {{ product.product_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h3 class="fw-bold mb-0">Price History</h3>
+    <span class="text-muted">{{ product.product_name }}</span>
+  </div>
+  <a href="{{ url_for('products') }}" class="btn btn-outline-dark">
+    <i class="bi bi-arrow-left me-1"></i>Back to Products
+  </a>
+</div>
+
+<div class="card p-3 mb-3">
+  <div class="d-flex align-items-center gap-3">
+    <span class="text-muted small">Current Price</span>
+    <span class="fs-4 fw-bold">₱{{ "%.2f"|format(product.price) }}</span>
+  </div>
+</div>
+
+<div class="card p-3">
+  <h6 class="fw-bold mb-3">Price Changes</h6>
+  {% if history %}
+  <table class="table table-hover align-middle">
+    <thead><tr><th>Date Changed</th><th>Old Price</th><th>New Price</th><th>Change</th><th>Changed By</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr>
+        <td>{{ h.changed_date }}</td>
+        <td class="text-muted text-decoration-line-through">₱{{ "%.2f"|format(h.old_price) }}</td>
+        <td class="fw-semibold">₱{{ "%.2f"|format(h.new_price) }}</td>
+        <td>
+          {% if h.new_price > h.old_price %}
+            <span class="badge bg-danger"><i class="bi bi-arrow-up-short"></i> +₱{{ "%.2f"|format(h.new_price - h.old_price) }} (Price Hike)</span>
+          {% else %}
+            <span class="badge bg-success"><i class="bi bi-arrow-down-short"></i> -₱{{ "%.2f"|format(h.old_price - h.new_price) }} (Price Drop)</span>
+          {% endif %}
+        </td>
+        <td>{{ h.username or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="text-muted mb-0">No price changes recorded yet for this product. When you edit its price, the old price will automatically be logged here.</p>
+  {% endif %}
+</div>
+{% endblock %}

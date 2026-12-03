@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Reports - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 d-print-none">
+  <h3 class="fw-bold mb-0">Reports</h3>
+  <div class="d-flex gap-2 align-items-center">
+    <div class="input-group input-group-sm" style="width: auto;">
+      <input type="month" class="form-control form-control-sm" id="risMonth"
+             value="{{ month }}" style="max-width: 150px;" title="Month to export">
+      <button type="button" class="btn btn-outline-dark" id="exportRisBtn">
+        <i class="bi bi-journal-text me-1"></i>Export RIS Register
+      </button>
+      <a href="{{ url_for('export_ris_register') }}" class="btn btn-outline-secondary" title="Export every request ever issued instead of one month">
+        All time
+      </a>
+    </div>
+    <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
+      <i class="bi bi-printer me-1"></i>Print
+    </button>
+    <button class="btn btn-dark btn-sm" onclick="saveReportImage()">
+      <i class="bi bi-camera me-1"></i>Save as Image
+    </button>
+  </div>
+</div>
+
+<ul class="nav nav-tabs mb-3 d-print-none">
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if report_type == 'daily' }}" href="{{ url_for('reports', type='daily', date=target_date) }}">Daily Report</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if report_type == 'monthly' }}" href="{{ url_for('reports', type='monthly', month=month) }}">Monthly Report</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if report_type == 'movement' }}" href="{{ url_for('reports', type='movement') }}">Stock Movement</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if report_type == 'value' }}" href="{{ url_for('reports', type='value') }}">Inventory Value</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {{ 'active' if report_type == 'lowstock' }}" href="{{ url_for('reports', type='lowstock') }}">Low Stock Report</a>
+  </li>
+</ul>
+
+<div class="card p-3" id="reportCard">
+
+<div class="d-none d-print-block mb-3">
+  <h4 class="fw-bold mb-0">RTC Stocks ITEM</h4>
+  <div class="text-muted">
+    {% if report_type == 'daily' %}Daily Report — {{ target_date }}
+    {% elif report_type == 'monthly' %}Monthly Report — {{ month }}
+    {% elif report_type == 'movement' %}Stock Movement Report
+    {% elif report_type == 'value' %}Inventory Value Report
+    {% elif report_type == 'lowstock' %}Low Stock Report
+    {% endif %}
+  </div>
+  <hr>
+</div>
+
+{% if report_type == 'daily' %}
+  <form method="GET" class="row g-2 mb-3 d-print-none">
+    <input type="hidden" name="type" value="daily">
+    <div class="col-auto">
+      <input type="date" name="date" value="{{ target_date }}" class="form-control">
+    </div>
+    <div class="col-auto">
+      <button class="btn btn-outline-dark" type="submit">View</button>
+    </div>
+  </form>
+  <div class="row">
+    <div class="col-md-6">
+      <h6 class="fw-bold">Stock In — {{ target_date }}</h6>
+      <table class="table table-sm">
+        <thead><tr><th>Product</th><th>Qty</th></tr></thead>
+        <tbody>
+        {% for r in ins %}<tr><td>{{ r.product_name }}</td><td class="text-success">+{{ r.quantity }}</td></tr>
+        {% else %}<tr><td colspan="2" class="text-muted text-center py-3">No stock in on this date.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-md-6">
+      <h6 class="fw-bold">Stock Out — {{ target_date }}</h6>
+      <table class="table table-sm">
+        <thead><tr><th>Product</th><th>Qty</th><th>Requisitioner</th></tr></thead>
+        <tbody>
+        {% for r in outs %}<tr><td>{{ r.product_name }}</td><td class="text-danger">-{{ r.quantity }}</td><td>{{ r.customer or "—" }}</td></tr>
+        {% else %}<tr><td colspan="3" class="text-muted text-center py-3">No stock out on this date.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% elif report_type == 'monthly' %}
+  <form method="GET" class="row g-2 mb-3 d-print-none">
+    <input type="hidden" name="type" value="monthly">
+    <div class="col-auto">
+      <input type="month" name="month" value="{{ month }}" class="form-control">
+    </div>
+    <div class="col-auto">
+      <button class="btn btn-outline-dark" type="submit">View</button>
+    </div>
+  </form>
+  <div class="row">
+    <div class="col-md-6">
+      <h6 class="fw-bold">Stock In Totals — {{ month }}</h6>
+      <table class="table table-sm">
+        <thead><tr><th>Product</th><th>Total Received</th></tr></thead>
+        <tbody>
+        {% for r in ins %}<tr><td>{{ r.product_name }}</td><td class="text-success">+{{ r.total }}</td></tr>
+        {% else %}<tr><td colspan="2" class="text-muted text-center py-3">No data for this month.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="col-md-6">
+      <h6 class="fw-bold">Stock Out Totals — {{ month }}</h6>
+      <table class="table table-sm">
+        <thead><tr><th>Product</th><th>Total Sold/Used</th></tr></thead>
+        <tbody>
+        {% for r in outs %}<tr><td>{{ r.product_name }}</td><td class="text-danger">-{{ r.total }}</td></tr>
+        {% else %}<tr><td colspan="2" class="text-muted text-center py-3">No data for this month.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% elif report_type == 'movement' %}
+  <h6 class="fw-bold mb-3">Stock Movement (All Time)</h6>
+  <table class="table table-sm table-hover">
+    <thead><tr><th>Product</th><th>Total In</th><th>Total Out</th><th>Current Qty</th></tr></thead>
+    <tbody>
+    {% for r in movement %}
+      <tr>
+        <td>{{ r.product_name }}</td>
+        <td class="text-success">+{{ r.total_in }}</td>
+        <td class="text-danger">-{{ r.total_out }}</td>
+        <td class="fw-semibold">{{ r.current_qty }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="text-muted text-center py-3">No products yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+{% elif report_type == 'value' %}
+  <h6 class="fw-bold mb-3">Inventory Value Report</h6>
+  <table class="table table-sm table-hover">
+    <thead><tr><th>Product</th><th>Category</th><th>Qty</th><th>Unit Price</th><th>Total Value</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.product_name }}</td>
+        <td>{{ r.category_name or "—" }}</td>
+        <td>{{ r.quantity }}</td>
+        <td>₱{{ "%.2f"|format(r.price) }}</td>
+        <td>₱{{ "%.2f"|format(r.total_value) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-muted text-center py-3">No products yet.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if rows %}
+    <tfoot>
+      <tr class="fw-bold"><td colspan="4" class="text-end">Grand Total</td><td>₱{{ "%.2f"|format(grand_total) }}</td></tr>
+    </tfoot>
+    {% endif %}
+  </table>
+
+{% elif report_type == 'lowstock' %}
+  <h6 class="fw-bold mb-3">Low Stock Report</h6>
+  <table class="table table-sm table-hover">
+    <thead><tr><th>Product</th><th>Category</th><th>Qty</th><th>Reorder Level</th><th>Supplier</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ r.product_name }}</td>
+        <td>{{ r.category_name or "—" }}</td>
+        <td>
+          {% if r.quantity <= 0 %}<span class="badge badge-out">0</span>{% else %}<span class="badge badge-low">{{ r.quantity }}</span>{% endif %}
+        </td>
+        <td>{{ r.reorder_level }}</td>
+        <td>{{ r.supplier_name or "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-muted text-center py-3">Nothing is low on stock. 🎉</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+function saveReportImage() {
+  const btn = event.target.closest('button');
+  const originalHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = 'Generating...';
+
+  const reportName = "{{ report_type }}-report-{{ target_date if report_type == 'daily' else month if report_type == 'monthly' else '' }}".replace(/[^a-zA-Z0-9-]/g, '');
+
+  html2canvas(document.getElementById('reportCard'), { scale: 2, backgroundColor: '#ffffff' }).then(function(canvas) {
+    const link = document.createElement('a');
+    link.download = (reportName || 'report') + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }).catch(function() {
+    alert('Could not generate the image. Please try again.');
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  });
+}
+
+document.getElementById('exportRisBtn').addEventListener('click', function () {
+  const val = document.getElementById('risMonth').value; // "YYYY-MM"
+  if (!val) { alert('Pick a month first, or use "All time".'); return; }
+  const [year, month] = val.split('-');
+  window.location = "{{ url_for('export_ris_register') }}?year=" + year + "&month=" + month;
+});
+</script>
+{% endblock %}

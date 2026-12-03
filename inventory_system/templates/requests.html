@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Stock Requests - Inventory Management System{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <h3 class="fw-bold mb-0">Stock Requests</h3>
+  <span class="text-muted small">Requests from User accounts. Items are only released when you approve.</span>
+</div>
+
+<h6 class="fw-bold mb-2">Waiting for approval
+  {% if pending %}<span class="badge bg-warning text-dark ms-1">{{ pending|length }}</span>{% endif %}
+</h6>
+
+{% for r in pending %}
+<div class="card p-3 mb-3" id="req-{{ r.request_id }}">
+  <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+    <div>
+      <span class="fw-bold">{{ r.ref }}</span>
+      <span class="text-muted">&middot; from <strong>{{ r.requester_name or "—" }}</strong></span>
+      {% if r.requisitioner and r.requisitioner != r.requester_name %}
+        <span class="text-muted">&middot; for {{ r.requisitioner }}</span>
+      {% endif %}
+    </div>
+    <span class="text-muted small">Sent {{ r.created_pretty }}</span>
+  </div>
+
+  <table class="table table-sm mb-3">
+    <thead><tr><th>Product</th><th class="text-end">Requested</th><th class="text-end">In stock now</th></tr></thead>
+    <tbody>
+    {% set ns = namespace(short=false) %}
+    {% for it in r['items'] %}
+      {% if it.available < it.quantity %}{% set ns.short = true %}{% endif %}
+      <tr>
+        <td>{{ it.product_name }}{% if it.unit %} <span class="text-muted small">({{ it.unit }})</span>{% endif %}</td>
+        <td class="text-end">{{ it.quantity }}</td>
+        <td class="text-end">
+          {{ it.available }}
+          {% if it.available < it.quantity %}<span class="badge bg-danger ms-1">Not enough</span>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="3" class="text-muted text-center">No items left on this request.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="d-flex flex-wrap gap-2 align-items-start">
+    <form method="POST" action="{{ url_for('approve_stock_request', request_id=r.request_id) }}"
+          onsubmit="return confirm('Approve {{ r.ref }} and release these items from stock?');">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-success" {% if ns.short or not r['items'] %}disabled title="Not enough stock to approve"{% endif %}>
+        <i class="bi bi-check-lg me-1"></i>Approve
+      </button>
+    </form>
+
+    <form method="POST" action="{{ url_for('reject_stock_request', request_id=r.request_id) }}"
+          class="d-flex gap-2 flex-grow-1" style="min-width: 280px; max-width: 520px;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <input type="text" name="reason" class="form-control" maxlength="200" required
+             placeholder="Reason for declining (the requester will see this)">
+      <button type="submit" class="btn btn-outline-danger text-nowrap">
+        <i class="bi bi-x-lg me-1"></i>Decline
+      </button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="card p-4 mb-3 text-center text-muted">
+  <i class="bi bi-inbox fs-3 d-block mb-1"></i>No requests waiting. You'll get a pop-up when a User sends one.
+</div>
+{% endfor %}
+
+<h6 class="fw-bold mb-2 mt-4">Recently decided</h6>
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Request</th><th>From</th><th>Items</th><th>Outcome</th><th>Decided by</th><th></th></tr></thead>
+      <tbody>
+      {% for r in decided %}
+        <tr>
+          <td class="small text-muted">{{ r.ref }}</td>
+          <td>{{ r.requester_name or "—" }}</td>
+          <td>{{ r.items_text or "—" }}</td>
+          <td>
+            {% if r.status == 'Approved' %}
+              {% if r.all_voided %}
+                <span class="badge bg-dark">Cancelled after approval</span>
+              {% elif r.received_pretty %}
+                <span class="badge bg-success">Approved</span> <span class="badge bg-info text-dark">Received</span>
+              {% elif r.voided_lines %}
+                <span class="badge bg-success">Approved</span> <span class="badge bg-warning text-dark">Partly voided</span>
+              {% else %}
+                <span class="badge bg-success">Approved</span>
+                {% if r.fulfillment_status == 'On the Way' %}
+                  <span class="badge bg-primary">On the Way</span>
+                {% elif r.fulfillment_status == 'For Pick-up' %}
+                  <span class="badge bg-info text-dark">For Pick-up</span>
+                {% else %}
+                  <span class="small text-muted">&middot; awaiting pickup confirmation</span>
+                {% endif %}
+              {% endif %}
+              {% if r.status == 'Approved' and not r.all_voided and not r.received_pretty and not r.voided_lines %}
+                <form method="POST" action="{{ url_for('set_fulfillment_status', request_id=r.request_id) }}" class="mt-1">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <select name="fulfillment_status" class="form-select form-select-sm d-inline-block"
+                          style="width: auto;" onchange="this.form.submit()" title="Let the requester know where it stands">
+                    <option value="" {{ 'selected' if not r.fulfillment_status }}>Set status&hellip;</option>
+                    <option value="For Pick-up" {{ 'selected' if r.fulfillment_status == 'For Pick-up' }}>For Pick-up</option>
+                    <option value="On the Way" {{ 'selected' if r.fulfillment_status == 'On the Way' }}>On the Way</option>
+                  </select>
+                </form>
+              {% endif %}
+              {% if r.so_ref %}<span class="small text-muted ms-1">{{ r.so_ref }}</span>{% endif %}
+              {% if r.received_pretty %}
+                <div class="small text-muted">Received {{ r.received_pretty }}</div>
+              {% endif %}
+              {% for v in r.voided_lines %}
+                <div class="small text-danger mt-1">Voided: {{ v.product }} &times; {{ v.qty }} &mdash; {{ v.reason }} <span class="text-muted">(by {{ v.by or "—" }}, {{ v.when }})</span></div>
+              {% endfor %}
+            {% else %}
+              <span class="badge bg-danger">Declined</span>
+              {% if r.decision_note %}<div class="small text-muted">{{ r.decision_note }}</div>{% endif %}
+            {% endif %}
+          </td>
+          <td class="small">{{ r.decided_by_name or "—" }}<br><span class="text-muted">{{ r.decided_pretty }}</span></td>
+          <td class="text-end">
+            {% if r.status == 'Approved' and r.stockout_request_id %}
+            {% if not r.all_voided %}
+            <a href="{{ url_for('stock_out_slip', request_id=r.stockout_request_id) }}" class="btn btn-sm btn-outline-dark" title="View / Print Slip">
+              <i class="bi bi-receipt"></i>
+            </a>
+            {% endif %}
+            <a href="{{ url_for('stock_out_ris', request_id=r.stockout_request_id) }}" class="btn btn-sm btn-outline-dark" title="View / Print RIS">
+              <i class="bi bi-file-earmark-text"></i>
+            </a>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-3">Nothing decided yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

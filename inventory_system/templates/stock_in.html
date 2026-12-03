@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+{% block title %}Stock In - Inventory Management System{% endblock %}
+{% block content %}
+<h3 class="fw-bold mb-4">Stock In</h3>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3">Record New Stock</h6>
+      <form method="POST" id="stockInForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+        <div id="itemRows">
+          <div class="item-row border rounded p-2 mb-2 position-relative">
+            <label class="form-label small mb-1">Product</label>
+            <input type="text" class="form-control form-control-sm product-search mb-1"
+                   placeholder="Type product name or barcode..." autocomplete="off" required>
+            <div class="product-suggestions list-group position-absolute w-100 shadow-sm"
+                 style="z-index: 1055; display:none; max-height:220px; overflow-y:auto;"></div>
+            <select class="form-select form-select-sm product-dropdown mb-1">
+              <option value="">— or choose from list —</option>
+              {% for p in products %}
+              <option value="{{ p.product_id }}">{{ p.product_name }}{% if p.barcode %} ({{ p.barcode }}){% endif %}</option>
+              {% endfor %}
+            </select>
+            <input type="hidden" name="product_id" class="product-id-field">
+
+            <label class="form-label small mb-1 mt-2">Quantity Received</label>
+            <div class="d-flex gap-2">
+              <input type="number" name="quantity" min="1" class="form-control form-control-sm" placeholder="Qty" required>
+              <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" style="display:none;" title="Remove item">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="addItemBtn" class="btn btn-sm btn-outline-dark w-100 mb-3">
+          <i class="bi bi-plus-lg me-1"></i>Add Another Item
+        </button>
+
+        <div class="mb-2 position-relative">
+          <label class="form-label small">Supplier</label>
+          <input type="text" id="supplierSearch" class="form-control form-control-sm"
+                 placeholder="Type supplier name... (optional)" autocomplete="off">
+          <div id="supplierSuggestions" class="list-group position-absolute w-100 shadow-sm"
+               style="z-index: 1055; display:none; max-height:220px; overflow-y:auto;"></div>
+          <input type="hidden" name="supplier_id" id="supplierIdField">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Date Received</label>
+          <input type="date" name="date_received" class="form-control" value="{{ today }}" required>
+        </div>
+        <button type="submit" class="btn btn-dark w-100"><i class="bi bi-box-arrow-in-down me-1"></i>Record Stock In</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3">
+        Stock In History
+        {% if total_history %}<span class="text-muted fw-normal small">&middot; {{ total_history }} total</span>{% endif %}
+      </h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+          <thead><tr><th>Date</th><th>Req #</th><th>Product</th><th>Qty</th><th>Supplier</th><th>Recorded By</th><th></th></tr></thead>
+          <tbody>
+          {% for h in history %}
+            <tr {% if h.voided %}class="table-light text-muted"{% endif %}>
+              <td {% if h.voided %}class="text-decoration-line-through"{% endif %}>{{ h.date_received }}</td>
+              <td class="text-muted small">SI-{{ "%06d"|format(h.request_id or h.stockin_id) }}</td>
+              <td {% if h.voided %}class="text-decoration-line-through"{% endif %}>{{ h.product_name }}</td>
+              <td class="{% if h.voided %}text-decoration-line-through{% else %}text-success fw-semibold{% endif %}">+{{ h.quantity }}</td>
+              <td>{{ h.supplier_name or "—" }}</td>
+              <td>{{ h.username or "—" }}</td>
+              <td class="text-end">
+                {% if h.voided %}
+                  <span class="badge bg-secondary">VOIDED</span>
+                  <div class="small mt-1">{{ h.void_reason }}<br>
+                    <span class="text-muted">by {{ h.voided_by_display or "—" }}, {{ (h.voided_at or "").replace("T", " ") }}</span></div>
+                {% else %}
+                  <button type="button" class="btn btn-sm btn-outline-danger js-void-btn" title="Void this entry"
+                          data-action="{{ url_for('void_stock_in', stockin_id=h.stockin_id) }}"
+                          data-summary="SI-{{ '%06d'|format(h.request_id or h.stockin_id) }}: {{ h.product_name }} +{{ h.quantity }} ({{ h.date_received }})">
+                    <i class="bi bi-slash-circle"></i>
+                  </button>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4">No stock-in records yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "_pagination.html" %}
+      <p class="text-muted small mb-0 mt-2">
+        <i class="bi bi-info-circle me-1"></i>Items sharing the same Req # were received together in one delivery.
+      </p>
+    </div>
+  </div>
+</div>
+
+{% set void_kind = 'in' %}{% include '_void_modal.html' %}
+
+<script id="productsData" type="application/json">{{ products_json | tojson }}</script>
+<script id="suppliersData" type="application/json">{{ suppliers_json | tojson }}</script>
+<script>
+(function () {
+  const PRODUCTS = JSON.parse(document.getElementById('productsData').textContent);
+
+  function renderSuggestions(row, query) {
+    const box = row.querySelector('.product-suggestions');
+    const q = query.trim().toLowerCase();
+    box.innerHTML = '';
+
+    if (!q) { box.style.display = 'none'; return; }
+
+    const matches = PRODUCTS.filter(function (p) {
+      return p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q));
+    }).slice(0, 8);
+
+    if (matches.length === 0) {
+      box.innerHTML = '<div class="list-group-item small text-muted">No matching products</div>';
+      box.style.display = 'block';
+      return;
+    }
+
+    matches.forEach(function (p) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'list-group-item list-group-item-action small py-1';
+      item.textContent = p.name + (p.barcode ? ' (' + p.barcode + ')' : '') + ' — current: ' + p.qty;
+      item.dataset.id = p.id;
+      item.dataset.name = p.name;
+      box.appendChild(item);
+    });
+    box.style.display = 'block';
+  }
+
+  function selectProduct(row, id, name) {
+    row.querySelector('.product-search').value = name;
+    row.querySelector('.product-id-field').value = id;
+    row.querySelector('.product-suggestions').style.display = 'none';
+    const dropdown = row.querySelector('.product-dropdown');
+    if (dropdown) dropdown.value = id;
+  }
+
+  function byId(id) {
+    return PRODUCTS.find(function (p) { return String(p.id) === String(id); });
+  }
+
+  const itemRows = document.getElementById('itemRows');
+
+  itemRows.addEventListener('change', function (e) {
+    if (e.target.classList.contains('product-dropdown')) {
+      const row = e.target.closest('.item-row');
+      const id = e.target.value;
+      if (!id) {
+        row.querySelector('.product-search').value = '';
+        row.querySelector('.product-id-field').value = '';
+        return;
+      }
+      const p = byId(id);
+      if (p) selectProduct(row, p.id, p.name);
+    }
+  });
+
+  itemRows.addEventListener('input', function (e) {
+    if (e.target.classList.contains('product-search')) {
+      const row = e.target.closest('.item-row');
+      row.querySelector('.product-id-field').value = ''; // typing invalidates a prior selection
+      const dropdown = row.querySelector('.product-dropdown');
+      if (dropdown) dropdown.value = '';
+      renderSuggestions(row, e.target.value);
+    }
+  });
+
+  itemRows.addEventListener('focusin', function (e) {
+    if (e.target.classList.contains('product-search') && e.target.value.trim()) {
+      renderSuggestions(e.target.closest('.item-row'), e.target.value);
+    }
+  });
+
+  itemRows.addEventListener('click', function (e) {
+    const suggestion = e.target.closest('.product-suggestions .list-group-item[data-id]');
+    if (suggestion) {
+      const row = suggestion.closest('.item-row');
+      selectProduct(row, suggestion.dataset.id, suggestion.dataset.name);
+      return;
+    }
+    const removeBtn = e.target.closest('.remove-row-btn');
+    if (removeBtn) {
+      removeBtn.closest('.item-row').remove();
+      updateRemoveButtons();
+    }
+  });
+
+  // Hide suggestions when clicking anywhere outside a row
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.item-row')) {
+      document.querySelectorAll('.product-suggestions').forEach(function (b) { b.style.display = 'none'; });
+    }
+  });
+
+  document.getElementById('addItemBtn').addEventListener('click', function () {
+    const firstRow = itemRows.querySelector('.item-row');
+    const newRow = firstRow.cloneNode(true);
+    newRow.querySelector('.product-search').value = '';
+    newRow.querySelector('.product-id-field').value = '';
+    newRow.querySelector('.product-suggestions').innerHTML = '';
+    newRow.querySelector('.product-suggestions').style.display = 'none';
+    const dropdown = newRow.querySelector('.product-dropdown');
+    if (dropdown) dropdown.value = '';
+    newRow.querySelector('input[name="quantity"]').value = '';
+    itemRows.appendChild(newRow);
+    updateRemoveButtons();
+  });
+
+  function updateRemoveButtons() {
+    const rows = document.querySelectorAll('.item-row');
+    rows.forEach(function (row) {
+      row.querySelector('.remove-row-btn').style.display = rows.length > 1 ? 'inline-block' : 'none';
+    });
+  }
+
+  document.getElementById('stockInForm').addEventListener('submit', function (e) {
+    const rows = document.querySelectorAll('.item-row');
+    for (const row of rows) {
+      const idField = row.querySelector('.product-id-field');
+      const searchField = row.querySelector('.product-search');
+      if (searchField.value.trim() && !idField.value) {
+        e.preventDefault();
+        searchField.classList.add('is-invalid');
+        alert('Please pick a product from the suggestions list for: "' + searchField.value + '". Typing a name alone isn\'t enough — click a match first.');
+        searchField.focus();
+        return;
+      }
+    }
+    const supplierSearch = document.getElementById('supplierSearch');
+    const supplierId = document.getElementById('supplierIdField');
+    if (supplierSearch.value.trim() && !supplierId.value) {
+      e.preventDefault();
+      supplierSearch.classList.add('is-invalid');
+      alert('Please pick a supplier from the suggestions list, or clear the field to leave it blank.');
+      supplierSearch.focus();
+    }
+  });
+})();
+
+(function () {
+  const SUPPLIERS = JSON.parse(document.getElementById('suppliersData').textContent);
+  const input = document.getElementById('supplierSearch');
+  const box = document.getElementById('supplierSuggestions');
+  const idField = document.getElementById('supplierIdField');
+
+  function render(query) {
+    const q = query.trim().toLowerCase();
+    box.innerHTML = '';
+
+    const noneItem = document.createElement('button');
+    noneItem.type = 'button';
+    noneItem.className = 'list-group-item list-group-item-action small py-1 text-muted';
+    noneItem.textContent = '— None —';
+    noneItem.dataset.id = '';
+    noneItem.dataset.name = '';
+    box.appendChild(noneItem);
+
+    const matches = q
+      ? SUPPLIERS.filter(function (s) { return s.name.toLowerCase().includes(q); }).slice(0, 8)
+      : SUPPLIERS.slice(0, 20);
+
+    if (matches.length === 0 && q) {
+      const empty = document.createElement('div');
+      empty.className = 'list-group-item small text-muted';
+      empty.textContent = 'No matching suppliers';
+      box.appendChild(empty);
+    } else {
+      matches.forEach(function (s) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'list-group-item list-group-item-action small py-1';
+        item.textContent = s.name;
+        item.dataset.id = s.id;
+        item.dataset.name = s.name;
+        box.appendChild(item);
+      });
+    }
+    box.style.display = 'block';
+  }
+
+  input.addEventListener('input', function () {
+    idField.value = '';
+    input.classList.remove('is-invalid');
+    render(input.value);
+  });
+
+  input.addEventListener('focusin', function () {
+    render(input.value);
+  });
+
+  box.addEventListener('click', function (e) {
+    const item = e.target.closest('[data-id]');
+    if (!item) return;
+    input.value = item.dataset.name;
+    idField.value = item.dataset.id;
+    input.classList.remove('is-invalid');
+    box.style.display = 'none';
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('#supplierSearch') && !e.target.closest('#supplierSuggestions')) {
+      box.style.display = 'none';
+    }
+  });
+})();
+</script>
+{% endblock %}

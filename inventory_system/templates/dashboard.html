@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="fw-bold mb-0">Dashboard</h3>
+  <span class="text-muted small">{{ current_user.role }} view · {{ current_user.username }}</span>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4 col-lg-2">
+    <a href="{{ url_for('products') }}" class="stat-card-link">
+      <div class="stat-card bg-c1">
+        <div class="d-flex justify-content-between">
+          <div>
+            <div class="small">Total Products</div>
+            <div class="stat-value">{{ total_products }}</div>
+          </div>
+          <i class="bi bi-box-fill stat-icon"></i>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4 col-lg-2">
+    <a href="{{ url_for('categories') }}" class="stat-card-link">
+      <div class="stat-card bg-c2">
+        <div class="d-flex justify-content-between">
+          <div>
+            <div class="small">Categories</div>
+            <div class="stat-value">{{ total_categories }}</div>
+          </div>
+          <i class="bi bi-tags-fill stat-icon"></i>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-4 col-lg-2">
+    <a href="{{ url_for('suppliers') }}" class="stat-card-link">
+      <div class="stat-card bg-c5">
+        <div class="d-flex justify-content-between">
+          <div>
+            <div class="small">Suppliers</div>
+            <div class="stat-value">{{ total_suppliers }}</div>
+          </div>
+          <i class="bi bi-truck stat-icon"></i>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-6 col-lg-3">
+    <a href="{{ url_for('reports', type='lowstock') }}" class="stat-card-link">
+      <div class="stat-card bg-c3">
+        <div class="d-flex justify-content-between">
+          <div>
+            <div class="small">Low Stock Items</div>
+            <div class="stat-value">{{ low_stock }}</div>
+          </div>
+          <i class="bi bi-exclamation-triangle-fill stat-icon"></i>
+        </div>
+      </div>
+    </a>
+  </div>
+  <div class="col-md-6 col-lg-3">
+    <a href="{{ url_for('reports', type='lowstock') }}" class="stat-card-link">
+      <div class="stat-card bg-c4">
+        <div class="d-flex justify-content-between">
+          <div>
+            <div class="small">Out of Stock</div>
+            <div class="stat-value">{{ out_of_stock }}</div>
+          </div>
+          <i class="bi bi-x-circle-fill stat-icon"></i>
+        </div>
+      </div>
+    </a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">Recent Transactions</h6>
+        <span class="text-muted small">Inventory value: ₱{{ "%.2f"|format(inventory_value) }}</span>
+      </div>
+      {% if recent %}
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Type</th><th>Product</th><th>Qty</th><th>Date</th></tr></thead>
+        <tbody>
+        {% for r in recent %}
+          <tr>
+            <td>
+              {% if r.type == 'in' %}
+                <span class="badge bg-success"><i class="bi bi-arrow-down-circle"></i> IN</span>
+              {% else %}
+                <span class="badge bg-danger"><i class="bi bi-arrow-up-circle"></i> OUT</span>
+              {% endif %}
+            </td>
+            <td>{{ r.product_name }}</td>
+            <td>{{ '+' if r.type == 'in' else '-' }}{{ r.quantity }}</td>
+            <td>{{ r.tdate }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <p class="text-muted small mb-0">No transactions recorded yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card p-3 h-100">
+      <h6 class="fw-bold mb-3">Low Stock Watchlist</h6>
+      {% if low_stock_items %}
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Product</th><th>Qty</th><th>Reorder At</th></tr></thead>
+        <tbody>
+        {% for item in low_stock_items %}
+          <tr>
+            <td>{{ item.product_name }}</td>
+            <td>
+              {% if item.quantity <= 0 %}
+                <span class="badge badge-out">0</span>
+              {% else %}
+                <span class="badge badge-low">{{ item.quantity }}</span>
+              {% endif %}
+            </td>
+            <td>{{ item.reorder_level }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <p class="text-muted small mb-0">All products are well stocked.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h6 class="fw-bold mb-0"><i class="bi bi-list-ul me-1"></i>All Stocks</h6>
+    <div class="d-flex align-items-center gap-2">
+      <span class="text-muted small" id="stockCount">{{ all_stocks|length }} item{{ '' if all_stocks|length == 1 else 's' }}</span>
+      <div style="width: 240px;">
+        <input type="text" id="stockSearch" class="form-control form-control-sm"
+               placeholder="Search products..." onkeyup="filterStockTable()" autocomplete="off">
+      </div>
+    </div>
+  </div>
+  {% if all_stocks %}
+  <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+    <table class="table table-sm table-hover align-middle mb-0" id="stockTable">
+      <thead style="position: sticky; top: 0; z-index: 1;">
+        <tr>
+          <th>Product</th><th>Category</th><th>Supplier</th>
+          <th>Price</th><th>Qty</th><th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in all_stocks %}
+        <tr style="cursor:pointer;" onclick='location.href={{ url_for("products", q=p.product_name)|tojson }}' title="Click to open this product">
+          <td class="fw-semibold">{{ p.product_name }}</td>
+          <td>{{ p.category_name or "—" }}</td>
+          <td>{{ p.supplier_name or "—" }}</td>
+          <td>₱{{ "%.2f"|format(p.price) }}</td>
+          <td>{{ p.quantity }}</td>
+          <td>
+            {% if p.quantity <= 0 %}
+              <span class="badge badge-out">Out of Stock</span>
+            {% elif p.quantity <= p.reorder_level %}
+              <span class="badge badge-low">Low Stock</span>
+            {% else %}
+              <span class="badge bg-success">In Stock</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p id="noStockResults" class="text-muted small text-center py-3 mb-0" style="display:none;">No matching products found.</p>
+  </div>
+  {% else %}
+    <p class="text-muted small mb-0">No products yet.</p>
+  {% endif %}
+</div>
+
+<script>
+function filterStockTable() {
+  const input = document.getElementById('stockSearch');
+  const filter = input.value.trim().toLowerCase();
+  const table = document.getElementById('stockTable');
+  const rows = table.getElementsByTagName('tbody')[0].getElementsByTagName('tr');
+  let visibleCount = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    const cells = rows[i].getElementsByTagName('td');
+    let rowText = '';
+    for (let j = 0; j < cells.length - 1; j++) {
+      rowText += cells[j].textContent.toLowerCase() + ' ';
+    }
+    if (rowText.indexOf(filter) > -1) {
+      rows[i].style.display = '';
+      visibleCount++;
+    } else {
+      rows[i].style.display = 'none';
+    }
+  }
+
+  document.getElementById('stockCount').textContent = visibleCount + (visibleCount === 1 ? ' item' : ' items');
+  document.getElementById('noStockResults').style.display = visibleCount === 0 ? 'block' : 'none';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}RIS - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 d-print-none">
+  <a href="{{ url_for('stock_out') }}" class="btn btn-outline-dark btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Back to Stock Out
+  </a>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
+      <i class="bi bi-printer me-1"></i>Print
+    </button>
+    <button class="btn btn-dark btn-sm" onclick="saveRisImage()">
+      <i class="bi bi-camera me-1"></i>Save as Image
+    </button>
+  </div>
+</div>
+
+<div class="d-flex justify-content-center">
+<div class="card p-4" id="risCard" style="max-width: 800px; width: 100%; font-family: 'Times New Roman', Times, serif;">
+
+  <div class="text-end small mb-2">Appendix 63</div>
+  <div class="text-center mb-3">
+    <h5 class="fw-bold mb-0" style="letter-spacing: 1px;">REQUISITION AND ISSUE SLIP</h5>
+    {% if all_voided %}
+    <div class="fw-bold text-danger border border-danger rounded py-1 mt-2" style="letter-spacing: 3px;">VOIDED</div>
+    {% elif any_voided %}
+    <div class="small text-danger border border-danger rounded py-1 mt-2">Some items on this RIS were voided &mdash; see Remarks.</div>
+    {% endif %}
+  </div>
+
+  <table class="table table-sm table-borderless mb-2">
+    <tr>
+      <td style="width:60%">Entity Name: <strong>{{ entity_name }}</strong></td>
+      <td>Fund Cluster: <strong>{{ fund_cluster }}</strong></td>
+    </tr>
+  </table>
+
+  <table class="table table-sm table-bordered mb-0">
+    <tr>
+      <td style="width:60%">Division: TESDA Regional Training Center</td>
+      <td style="width:20%">RIS No.:</td>
+      <td class="fw-semibold">{{ ris_no }}</td>
+    </tr>
+    <tr>
+      <td>Office: Supply / Property Section</td>
+      <td>Date:</td>
+      <td class="fw-semibold">{{ date_out }}</td>
+    </tr>
+    <tr>
+      <td colspan="2">Responsibility Center Code:</td>
+      <td></td>
+    </tr>
+  </table>
+
+  <table class="table table-sm table-bordered mt-3 mb-0">
+    <thead>
+      <tr class="text-center">
+        <th style="width:12%">Stock No.</th>
+        <th style="width:10%">Unit</th>
+        <th>Description</th>
+        <th style="width:12%">Quantity<br>Requested</th>
+        <th style="width:12%">Quantity<br>Issued</th>
+        <th style="width:16%">Remarks</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for l in lines %}
+      <tr class="text-center">
+        <td>{{ l.barcode or "" }}</td>
+        <td>{{ l.unit or "" }}</td>
+        <td class="text-start {% if l.voided %}text-decoration-line-through text-muted{% endif %}">{{ l.product_name }}</td>
+        <td>{{ l.quantity }}</td>
+        <td>{% if l.voided %}0{% else %}{{ l.quantity }}{% endif %}</td>
+        <td class="small text-start">{% if l.voided %}<strong class="text-danger">VOIDED</strong>: {{ l.void_reason }}<br><span class="text-muted">by {{ l.voided_by_name or "—" }}, {{ (l.voided_at or "").replace("T", " ") }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% for _ in range(6 - lines|length) if lines|length < 6 %}
+      <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="table table-sm table-bordered mb-0">
+    <tr>
+      <td style="width:15%" class="align-top">Purpose:</td>
+      <td class="align-top">&nbsp;</td>
+    </tr>
+  </table>
+
+  <table class="table table-sm table-bordered mb-0 text-center" style="table-layout: fixed;">
+    <thead>
+      <tr>
+        <th>Requested by:</th>
+        <th>Approved by:</th>
+        <th>Issued by:</th>
+        <th>Received by:</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr style="height: 55px;">
+        <td class="align-bottom">{{ customer or "" }}</td>
+        <td class="align-bottom"></td>
+        <td class="align-bottom">{{ issued_by }}</td>
+        <td class="align-bottom">{{ customer or "" }}</td>
+      </tr>
+      <tr class="small text-muted">
+        <td>Printed Name / Signature</td>
+        <td>Printed Name / Signature</td>
+        <td>Printed Name / Signature</td>
+        <td>Printed Name / Signature</td>
+      </tr>
+      <tr style="height: 30px;">
+        <td class="align-bottom small">Designation:</td>
+        <td class="align-bottom small">Designation:</td>
+        <td class="align-bottom small">Designation:</td>
+        <td class="align-bottom small">Designation:</td>
+      </tr>
+      <tr style="height: 30px;">
+        <td class="align-bottom small">Date:</td>
+        <td class="align-bottom small">Date:</td>
+        <td class="align-bottom small">Date: {{ date_out }}</td>
+        <td class="align-bottom small">Date:</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="text-muted small mt-2">Reference: {{ ris_no }} (from Stock Out request)</div>
+
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+function saveRisImage() {
+  const btn = event.target.closest('button');
+  const originalHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = 'Generating...';
+
+  html2canvas(document.getElementById('risCard'), { scale: 2, backgroundColor: '#ffffff' }).then(function(canvas) {
+    const link = document.createElement('a');
+    link.download = 'RIS-{{ ris_no }}.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }).catch(function() {
+    alert('Could not generate the image. Please try again.');
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  });
+}
+</script>
+{% endblock %}

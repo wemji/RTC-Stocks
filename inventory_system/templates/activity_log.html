@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Activity Log - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="fw-bold mb-0">Activity Log</h3>
+  <a href="{{ url_for('backup_database') }}" class="btn btn-outline-dark btn-sm">
+    <i class="bi bi-download me-1"></i>Download Database Backup
+  </a>
+</div>
+
+<div class="card p-3 mb-3">
+  <form method="GET" class="row g-2 align-items-end">
+    <div class="col-auto">
+      <label class="form-label small mb-1">Action</label>
+      <select name="action" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All actions</option>
+        {% for a in actions %}
+        <option value="{{ a }}" {% if a == action_filter %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto">
+      <label class="form-label small mb-1">User</label>
+      <select name="user" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All users</option>
+        {% for u in users %}
+        <option value="{{ u }}" {% if u == user_filter %}selected{% endif %}>{{ u }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto">
+      <label class="form-label small mb-1">Day</label>
+      <input type="date" name="date" value="{{ date_filter }}" class="form-control form-control-sm"
+             onchange="this.form.submit()">
+    </div>
+    {% if action_filter or user_filter or date_filter %}
+    <div class="col-auto">
+      <a href="{{ url_for('activity_log') }}" class="btn btn-sm btn-outline-secondary">Clear filters</a>
+    </div>
+    {% endif %}
+  </form>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead><tr><th>Date &amp; Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+      {% for log in logs %}
+        <tr>
+          <td class="text-nowrap small">{{ log.created_at.replace("T", " ") }}</td>
+          <td>{{ log.username or "system" }}</td>
+          <td><span class="badge bg-light text-dark border">{{ log.action }}</span></td>
+          <td class="small">{{ log.description }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="text-muted text-center py-4">No activity recorded yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "_pagination.html" %}
+  {% if total_logs %}
+  <div class="text-muted small mt-2">{{ total_logs }} entr{{ "y" if total_logs == 1 else "ies" }} total.</div>
+  {% endif %}
+</div>
+{% endblock %}

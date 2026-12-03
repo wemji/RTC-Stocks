@@ -1,0 +1,86 @@
+{# Shared "Void entry" dialog. Include with: {% set void_kind = 'in' %}{% include '_void_modal.html' %}
+   Any button with class "js-void-btn" and data-action / data-summary opens it. #}
+<div class="modal fade" id="voidModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" id="voidForm" class="modal-content">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h6 class="modal-title fw-bold"><i class="bi bi-slash-circle text-danger me-1"></i>Void this entry?</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">
+          <span id="voidSummary" class="fw-semibold"></span>
+        </p>
+        <p class="small text-muted mb-3">
+          {% if void_kind == 'in' %}
+          The received quantity will be <strong>removed</strong> from stock.
+          {% else %}
+          The issued quantity will be <strong>returned</strong> to stock.
+          {% endif %}
+          The entry stays in the history (struck through) and is excluded from reports, Stock Cards and slips.
+          This can't be undone. To correct a mistake, void it and record the right entry.
+        </p>
+        <label class="form-label small fw-semibold" for="voidReasonChoice">Why are you voiding it? <span class="text-danger">*</span></label>
+        <select name="reason_choice" id="voidReasonChoice" class="form-select form-select-sm mb-2" required>
+          <option value="" disabled selected>Select a reason...</option>
+          {% for r in void_reasons[void_kind] %}
+          <option value="{{ r }}">{{ r }}</option>
+          {% endfor %}
+          <option value="{{ void_other }}">Other (please explain)</option>
+        </select>
+        <label class="form-label small" for="voidReasonNote" id="voidNoteLabel">
+          Details <span class="text-muted">(optional)</span>
+        </label>
+        <input type="text" name="reason_note" id="voidReasonNote" class="form-control form-control-sm"
+               maxlength="200" autocomplete="off" placeholder="e.g. typed 50, should have been 5">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-slash-circle me-1"></i>Void Entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+(function () {
+  var modalEl = document.getElementById('voidModal');
+  var form = document.getElementById('voidForm');
+  var summary = document.getElementById('voidSummary');
+  var choice = document.getElementById('voidReasonChoice');
+  var note = document.getElementById('voidReasonNote');
+  var noteLabel = document.getElementById('voidNoteLabel');
+  var OTHER = {{ void_other|tojson }};
+
+  // "Other" has no standard wording, so the explanation becomes mandatory.
+  function syncNote() {
+    var other = choice.value === OTHER;
+    note.required = other;
+    note.placeholder = other ? 'Describe what went wrong' : 'e.g. typed 50, should have been 5';
+    noteLabel.innerHTML = other
+      ? 'Please explain <span class="text-danger">*</span>'
+      : 'Details <span class="text-muted">(optional)</span>';
+  }
+  choice.addEventListener('change', function () {
+    syncNote();
+    if (choice.value === OTHER) note.focus();
+  });
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.js-void-btn');
+    if (!btn) return;
+    form.action = btn.dataset.action;
+    summary.textContent = btn.dataset.summary;
+    choice.selectedIndex = 0;   // back to "Select a reason..."
+    note.value = '';
+    syncNote();
+    form.querySelector('button[type=submit]').disabled = false;
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  });
+  modalEl.addEventListener('shown.bs.modal', function () { choice.focus(); });
+  // Block double-submits
+  form.addEventListener('submit', function () {
+    form.querySelector('button[type=submit]').disabled = true;
+  });
+})();
+</script>

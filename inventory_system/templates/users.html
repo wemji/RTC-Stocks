@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Users - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div>
+    <h3 class="fw-bold mb-0">User Management</h3>
+    <span class="text-muted small">Create logins, assign roles, and deactivate people who leave.</span>
+  </div>
+  <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addUserModal">
+    <i class="bi bi-person-plus me-1"></i>Add User
+  </button>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr><th>User</th><th>Role</th><th>Status</th><th>Last Login</th><th class="text-end">Actions</th></tr>
+      </thead>
+      <tbody>
+      {% for u in users %}
+        {% set is_me = u.user_id == session.get('user_id') %}
+        <tr class="{{ 'text-muted' if not u.is_active }}">
+          <td class="text-nowrap">
+            <i class="bi bi-person-circle me-1"></i><span class="fw-semibold">{{ u.username }}</span>
+            {% if is_me %}<span class="badge bg-light text-dark border ms-1">You</span>{% endif %}
+          </td>
+          <td>
+            {% if is_me %}
+              <span class="badge bg-dark">{{ u.role }}</span>
+            {% else %}
+              <form method="POST" action="{{ url_for('change_user_role', user_id=u.user_id) }}" class="m-0">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <select name="role" class="form-select form-select-sm" style="min-width: 150px;"
+                        onchange="this.form.submit()" aria-label="Role for {{ u.username }}">
+                  <option value="Admin" {% if u.role == 'Admin' %}selected{% endif %}>Admin</option>
+                  <option value="Staff" {% if u.role == 'Staff' %}selected{% endif %}>Staff</option>
+                  <option value="User" {% if u.role == 'User' %}selected{% endif %}>User (stock out only)</option>
+                </select>
+              </form>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if u.is_active %}
+              <span class="badge bg-success">Active</span>
+            {% else %}
+              <span class="badge bg-secondary">Deactivated</span>
+            {% endif %}
+            {% if u.must_change_password and u.is_active %}
+              <span class="badge bg-warning text-dark" title="Still on the temporary password">Needs new password</span>
+            {% endif %}
+          </td>
+          <td class="small text-nowrap">{{ u.last_login.replace("T", " ") if u.last_login else "Never" }}</td>
+          <td class="text-end text-nowrap">
+            {% if not is_me %}
+              <button type="button" class="btn btn-sm btn-outline-dark js-reset-btn" title="Reset password"
+                      data-action="{{ url_for('reset_user_password', user_id=u.user_id) }}"
+                      data-name="{{ u.username }}">
+                <i class="bi bi-key"></i>
+              </button>
+              <form method="POST" action="{{ url_for('toggle_user_active', user_id=u.user_id) }}"
+                    class="d-inline"
+                    onsubmit="return confirm('{{ 'Deactivate ' ~ u.username ~ '? They will be logged out immediately and cannot log in again until reactivated.' if u.is_active else 'Reactivate ' ~ u.username ~ '?' }}');">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                {% if u.is_active %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger" title="Deactivate">
+                    <i class="bi bi-person-x"></i>
+                  </button>
+                {% else %}
+                  <button type="submit" class="btn btn-sm btn-outline-success" title="Reactivate">
+                    <i class="bi bi-person-check"></i>
+                  </button>
+                {% endif %}
+              </form>
+              <form method="POST" action="{{ url_for('delete_user', user_id=u.user_id) }}" class="d-inline"
+                    onsubmit="return confirm(
+                      {% if u.history_count %}
+                      'Permanently delete &quot;{{ u.username }}&quot;? This account recorded {{ u.history_count }} stock transaction(s) -- those records keep showing &quot;{{ u.username }}&quot; by name, so nothing else is affected. This cannot be undone.'
+                      {% else %}
+                      'Permanently delete &quot;{{ u.username }}&quot;? This cannot be undone.'
+                      {% endif %}
+                    );">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Permanently delete">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </form>
+            {% else %}
+              <span class="text-muted small">&mdash;</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="text-muted small mt-3">
+    <i class="bi bi-info-circle me-1"></i>
+    Deleting an account removes its login permanently; every stock movement and log entry it ever made
+    still shows its name. Deactivating instead just blocks login, in case you want it back later.
+    <strong>Admin</strong> can manage users, delete records, and see the Activity Log; <strong>Staff</strong> can record stock and print slips; <strong>User</strong> can only record Stock Out (Staff and Admins are notified).
+  </div>
+</div>
+
+<!-- Add user -->
+<div class="modal fade" id="addUserModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="{{ url_for('add_user') }}" class="modal-content" autocomplete="off">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h6 class="modal-title fw-bold"><i class="bi bi-person-plus me-1"></i>Add User</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold" for="newUsername">Username</label>
+          <input type="text" name="username" id="newUsername" class="form-control" required
+                 minlength="3" maxlength="50" pattern="[A-Za-z0-9._\-]+" autocapitalize="none"
+                 placeholder="e.g. maria.santos">
+          <div class="form-text">Letters, numbers, dot, dash or underscore.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold" for="newRole">Role</label>
+          <select name="role" id="newRole" class="form-select">
+            <option value="Staff" selected>Staff</option>
+            <option value="User">User (stock out only)</option>
+            <option value="Admin">Admin</option>
+          </select>
+          <div class="form-text">
+            A <strong>User</strong> can only record Stock Out. Staff and Admins get an alert each time they do.
+          </div>
+        </div>
+        <div class="mb-1">
+          <label class="form-label small fw-semibold" for="newPassword">Temporary password</label>
+          <div class="input-group">
+            <input type="password" name="password" id="newPassword" class="form-control" required
+                   minlength="{{ min_password_len }}" autocomplete="new-password">
+            <button type="button" class="btn btn-outline-secondary js-pw-show" data-target="newPassword" title="Show / hide">
+              <i class="bi bi-eye"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary js-pw-generate" data-target="newPassword" title="Generate one">
+              <i class="bi bi-magic"></i>
+            </button>
+          </div>
+          <div class="form-text">At least {{ min_password_len }} characters. They'll be made to choose their own at first login, so share this with them directly.</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-dark btn-sm">Create Account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reset password (shared by every row) -->
+<div class="modal fade" id="resetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" id="resetForm" class="modal-content" autocomplete="off">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h6 class="modal-title fw-bold"><i class="bi bi-key me-1"></i>Reset password</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-3">Set a temporary password for <strong id="resetName"></strong>.</p>
+        <label class="form-label small fw-semibold" for="resetPassword">Temporary password</label>
+        <div class="input-group">
+          <input type="password" name="new_password" id="resetPassword" class="form-control" required
+                 minlength="{{ min_password_len }}" autocomplete="new-password">
+          <button type="button" class="btn btn-outline-secondary js-pw-show" data-target="resetPassword" title="Show / hide">
+            <i class="bi bi-eye"></i>
+          </button>
+          <button type="button" class="btn btn-outline-secondary js-pw-generate" data-target="resetPassword" title="Generate one">
+            <i class="bi bi-magic"></i>
+          </button>
+        </div>
+        <div class="form-text">They'll be asked to choose a new password the next time they log in. If they were locked out from too many wrong tries, this also unlocks them.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-dark btn-sm">Reset Password</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Reset-password dialog: one shared form, pointed at whichever user was clicked.
+  var resetEl = document.getElementById('resetModal');
+  var resetForm = document.getElementById('resetForm');
+  document.querySelectorAll('.js-reset-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      resetForm.action = btn.dataset.action;
+      document.getElementById('resetName').textContent = btn.dataset.name;
+      document.getElementById('resetPassword').value = '';
+      bootstrap.Modal.getOrCreateInstance(resetEl).show();
+    });
+  });
+
+  // Show / hide the password being typed.
+  document.querySelectorAll('.js-pw-show').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var input = document.getElementById(btn.dataset.target);
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+    });
+  });
+
+  // Generate a random temporary password (no look-alike characters like 0/O or 1/l).
+  document.querySelectorAll('.js-pw-generate').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+      var bytes = new Uint32Array(10);
+      crypto.getRandomValues(bytes);
+      var out = '';
+      for (var i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
+      var input = document.getElementById(btn.dataset.target);
+      input.value = out;
+      input.type = 'text';
+      var eye = input.parentElement.querySelector('.js-pw-show i');
+      if (eye) eye.className = 'bi bi-eye-slash';
+    });
+  });
+
+  // Don't leave a typed password sitting in a closed dialog.
+  document.querySelectorAll('.modal').forEach(function (m) {
+    m.addEventListener('hidden.bs.modal', function () {
+      m.querySelectorAll('input[type=password], input[type=text][name=password], input[name=new_password]')
+        .forEach(function (i) { i.value = ''; i.type = 'password'; });
+    });
+  });
+})();
+</script>
+{% endblock %}

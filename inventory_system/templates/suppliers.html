@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Suppliers - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="fw-bold mb-0">Supplier Management</h3>
+  <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addSupplierModal">
+    <i class="bi bi-plus-lg me-1"></i>Add Supplier
+  </button>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Supplier</th><th>Phone</th><th>Email</th><th>Address</th><th class="text-end"></th></tr></thead>
+      <tbody>
+      {% for s in suppliers %}
+        <tr>
+          <td class="fw-semibold">{{ s.supplier_name }}</td>
+          <td>{{ s.phone or "—" }}</td>
+          <td>{{ s.email or "—" }}</td>
+          <td>{{ s.address or "—" }}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editSup{{ s.supplier_id }}">
+              <i class="bi bi-pencil"></i>
+            </button>
+            {% if current_user.role == 'Admin' %}
+            <form method="POST" action="{{ url_for('delete_supplier', supplier_id=s.supplier_id) }}"
+                  class="d-inline" onsubmit="return confirm('Delete this supplier?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        <div class="modal fade" id="editSup{{ s.supplier_id }}" tabindex="-1">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form method="POST" action="{{ url_for('edit_supplier', supplier_id=s.supplier_id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                  <h5 class="modal-title">Edit Supplier</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="mb-2">
+                    <label class="form-label small">Supplier Name</label>
+                    <input type="text" name="supplier_name" class="form-control" value="{{ s.supplier_name }}" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Phone</label>
+                    <input type="text" name="phone" class="form-control" value="{{ s.phone or '' }}">
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Email</label>
+                    <input type="email" name="email" class="form-control" value="{{ s.email or '' }}">
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Address</label>
+                    <textarea name="address" class="form-control" rows="2">{{ s.address or '' }}</textarea>
+                  </div>
+                </div>
+                <div class="modal-footer">
+                  <button type="submit" class="btn btn-dark">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-4">No suppliers yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal fade" id="addSupplierModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('suppliers') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Add Supplier</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label small">Supplier Name</label>
+            <input type="text" name="supplier_name" class="form-control" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Phone</label>
+            <input type="text" name="phone" class="form-control">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Email</label>
+            <input type="email" name="email" class="form-control">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Address</label>
+            <textarea name="address" class="form-control" rows="2"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-dark">Add Supplier</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

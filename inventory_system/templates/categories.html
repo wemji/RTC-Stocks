@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Categories - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="fw-bold mb-0">Category Management</h3>
+  <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
+    <i class="bi bi-plus-lg me-1"></i>Add Category
+  </button>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead><tr><th>Category Name</th><th># Products</th><th class="text-end"></th></tr></thead>
+      <tbody>
+      {% for c in categories %}
+        <tr>
+          <td class="fw-semibold">{{ c.category_name }}</td>
+          <td>{{ c.product_count }}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editCat{{ c.category_id }}">
+              <i class="bi bi-pencil"></i>
+            </button>
+            {% if current_user.role == 'Admin' %}
+            <form method="POST" action="{{ url_for('delete_category', category_id=c.category_id) }}"
+                  class="d-inline" onsubmit="return confirm('Delete this category?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        <div class="modal fade" id="editCat{{ c.category_id }}" tabindex="-1">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form method="POST" action="{{ url_for('edit_category', category_id=c.category_id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                  <h5 class="modal-title">Edit Category</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <input type="text" name="category_name" class="form-control" value="{{ c.category_name }}" required>
+                </div>
+                <div class="modal-footer">
+                  <button type="submit" class="btn btn-dark">Save</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <tr><td colspan="3" class="text-center text-muted py-4">No categories yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal fade" id="addCategoryModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('categories') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Add Category</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="text" name="category_name" class="form-control" placeholder="e.g. Electronics" required>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-dark">Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

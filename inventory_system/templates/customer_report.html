@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Requisitioner Report - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 d-print-none">
+  <a href="{{ url_for('stock_out') }}" class="btn btn-outline-dark btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Back to Stock Out
+  </a>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
+      <i class="bi bi-printer me-1"></i>Print
+    </button>
+    <button class="btn btn-dark btn-sm" onclick="saveReportImage()">
+      <i class="bi bi-camera me-1"></i>Save as Image
+    </button>
+  </div>
+</div>
+
+<div class="d-flex justify-content-center">
+<div class="card p-4" id="reportCard" style="max-width: 720px; width: 100%;">
+
+  <div class="text-center mb-3">
+    <h4 class="fw-bold mb-0">RTC Stocks ITEM</h4>
+    <div class="text-muted small">Requisitioner Stock Out Report</div>
+  </div>
+  <hr>
+
+  <div class="d-flex justify-content-between small mb-1">
+    <div><strong>Requisitioner:</strong> {{ customer }}</div>
+    <div><strong>Generated:</strong> {{ generated_date }}</div>
+  </div>
+  <div class="small text-muted mb-3">
+    {% if start_date or end_date %}
+      Covering {{ start_date or "the beginning" }} through {{ end_date or "today" }}
+    {% else %}
+      Covering the requisitioner's full stock-out history
+    {% endif %}
+  </div>
+
+  {% for g in grouped %}
+  <div class="mb-3 {% if not loop.last %}pb-3 border-bottom{% endif %}">
+    <div class="d-flex justify-content-between small text-muted mb-1">
+      <div>Req #: SO-{{ "%06d"|format(g.request_id) }}</div>
+      <div>{{ g.date_out }}</div>
+    </div>
+    <table class="table table-sm mb-1">
+      <thead>
+        <tr><th>Product</th><th>Barcode</th><th class="text-end">Qty</th><th class="text-end">Unit Price</th><th class="text-end">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for l in g.lines %}
+        <tr>
+          <td>{{ l.product_name }}</td>
+          <td>{{ l.barcode or "—" }}</td>
+          <td class="text-end">{{ l.quantity }}</td>
+          <td class="text-end">₱{{ "%.2f"|format(l.price) }}</td>
+          <td class="text-end fw-semibold">₱{{ "%.2f"|format(l.price * l.quantity) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="text-end small fw-semibold">Subtotal: ₱{{ "%.2f"|format(g.subtotal) }}</div>
+  </div>
+  {% endfor %}
+
+  <table class="table table-sm table-borderless mt-2 mb-4">
+    <tr class="fw-bold">
+      <td style="width:60%">Total Items Taken</td>
+      <td class="text-end">{{ total_qty }}</td>
+    </tr>
+    <tr class="fw-bold border-top">
+      <td>Grand Total</td>
+      <td class="text-end">₱{{ "%.2f"|format(grand_total) }}</td>
+    </tr>
+  </table>
+
+  <div class="row mt-5 pt-4 small">
+    <div class="col-6 text-center">
+      <div style="border-top: 1px solid #333; margin-top: 40px;"></div>
+      Issued By (Signature)
+    </div>
+    <div class="col-6 text-center">
+      <div style="border-top: 1px solid #333; margin-top: 40px;"></div>
+      Received By (Client Signature)
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+function saveReportImage() {
+  const btn = event.target.closest('button');
+  const originalHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = 'Generating...';
+
+  html2canvas(document.getElementById('reportCard'), { scale: 2, backgroundColor: '#ffffff' }).then(function(canvas) {
+    const link = document.createElement('a');
+    link.download = 'customer-report-{{ customer|replace(" ", "-") }}.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }).catch(function() {
+    alert('Could not generate the image. Please try again.');
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  });
+}
+</script>
+{% endblock %}

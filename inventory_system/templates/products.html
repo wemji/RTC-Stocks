@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Products - Inventory Management System{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="fw-bold mb-0">Product Management</h3>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('export_products') }}" class="btn btn-outline-dark">
+      <i class="bi bi-file-earmark-arrow-down me-1"></i>Export to Excel
+    </a>
+    <a href="{{ url_for('export_stock_cards') }}" class="btn btn-outline-dark">
+      <i class="bi bi-card-list me-1"></i>Export Stock Cards
+    </a>
+    <button class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#importModal">
+      <i class="bi bi-file-earmark-arrow-up me-1"></i>Import from Excel
+    </button>
+    <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#addProductModal">
+      <i class="bi bi-plus-lg me-1"></i>Add Product
+    </button>
+  </div>
+</div>
+
+<div class="card p-3 mb-3">
+  <form method="GET" class="row g-2">
+    <div class="col-md-6">
+      <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Search by name or barcode...">
+    </div>
+    <div class="col-md-2">
+      <button class="btn btn-outline-dark w-100" type="submit"><i class="bi bi-search"></i> Search</button>
+    </div>
+    {% if q %}
+    <div class="col-md-2">
+      <a href="{{ url_for('products') }}" class="btn btn-outline-secondary w-100">Clear</a>
+    </div>
+    {% endif %}
+  </form>
+</div>
+
+<div class="card p-3">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Product</th><th>Barcode</th><th>Category</th><th>Supplier</th>
+          <th>Price</th><th>Qty</th><th>Reorder Lvl</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in products %}
+        <tr>
+          <td class="fw-semibold">{{ p.product_name }}</td>
+          <td>{{ p.barcode or "—" }}</td>
+          <td>{{ p.category_name or "—" }}</td>
+          <td>{{ p.supplier_name or "—" }}</td>
+          <td>
+            {% if p.previous_price is not none and p.previous_price != p.price %}
+              <span class="text-muted text-decoration-line-through small">₱{{ "%.2f"|format(p.previous_price) }}</span><br>
+            {% endif %}
+            <span class="{{ 'text-danger fw-semibold' if p.previous_price is not none and p.price > p.previous_price else '' }}">₱{{ "%.2f"|format(p.price) }}</span>
+            {% if p.previous_price is not none and p.price > p.previous_price %}
+              <i class="bi bi-arrow-up-short text-danger" title="Price hike"></i>
+            {% elif p.previous_price is not none and p.price < p.previous_price %}
+              <i class="bi bi-arrow-down-short text-success" title="Price drop"></i>
+            {% endif %}
+          </td>
+          <td>{{ p.quantity }}</td>
+          <td>{{ p.reorder_level }}</td>
+          <td>
+            {% if p.quantity <= 0 %}
+              <span class="badge badge-out">Out of Stock</span>
+            {% elif p.quantity <= p.reorder_level %}
+              <span class="badge badge-low">Low Stock</span>
+            {% else %}
+              <span class="badge bg-success">In Stock</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('price_history', product_id=p.product_id) }}" class="btn btn-sm btn-outline-secondary" title="Price History">
+              <i class="bi bi-clock-history"></i>
+            </a>
+            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editModal{{ p.product_id }}">
+              <i class="bi bi-pencil"></i>
+            </button>
+            {% if current_user.role == 'Admin' %}
+            <form method="POST" action="{{ url_for('delete_product', product_id=p.product_id) }}"
+                  class="d-inline" onsubmit="return confirm('Delete this product?');">
+              <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+
+        <!-- Edit Modal -->
+        <div class="modal fade" id="editModal{{ p.product_id }}" tabindex="-1">
+          <div class="modal-dialog">
+            <div class="modal-content">
+              <form method="POST" action="{{ url_for('edit_product', product_id=p.product_id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                  <h5 class="modal-title">Edit Product</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="mb-2">
+                    <label class="form-label small">Product Name</label>
+                    <input type="text" name="product_name" class="form-control" value="{{ p.product_name }}" required>
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Barcode (optional)</label>
+                    <input type="text" name="barcode" class="form-control" value="{{ p.barcode or '' }}">
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Unit of Measurement (optional)</label>
+                    <input type="text" name="unit" class="form-control" value="{{ p.unit or '' }}" placeholder="e.g. pcs, box, ream">
+                  </div>
+                  <div class="row">
+                    <div class="col-6 mb-2">
+                      <label class="form-label small">Category</label>
+                      <select name="category_id" class="form-select">
+                        <option value="">— None —</option>
+                        {% for c in categories %}
+                        <option value="{{ c.category_id }}" {{ 'selected' if c.category_id == p.category_id }}>{{ c.category_name }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="col-6 mb-2">
+                      <label class="form-label small">Supplier</label>
+                      <select name="supplier_id" class="form-select">
+                        <option value="">— None —</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.supplier_id }}" {{ 'selected' if s.supplier_id == p.supplier_id }}>{{ s.supplier_name }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <div class="col-4 mb-2">
+                      <label class="form-label small">Price</label>
+                      <input type="number" step="0.01" name="price" class="form-control" value="{{ p.price }}" required>
+                    </div>
+                    <div class="col-4 mb-2">
+                      <label class="form-label small">Quantity</label>
+                      <input type="number" name="quantity" class="form-control" value="{{ p.quantity }}" required>
+                    </div>
+                    <div class="col-4 mb-2">
+                      <label class="form-label small">Reorder Level</label>
+                      <input type="number" name="reorder_level" class="form-control" value="{{ p.reorder_level }}" required>
+                    </div>
+                  </div>
+                </div>
+                <div class="modal-footer">
+                  <button type="submit" class="btn btn-dark">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">No products found.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Product Modal -->
+<div class="modal fade" id="addProductModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('add_product') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Add Product</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label small">Product Name</label>
+            <input type="text" name="product_name" class="form-control" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Barcode (optional)</label>
+            <input type="text" name="barcode" class="form-control">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Unit of Measurement (optional)</label>
+            <input type="text" name="unit" class="form-control" placeholder="e.g. pcs, box, ream">
+          </div>
+          <div class="row">
+            <div class="col-6 mb-2">
+              <label class="form-label small">Category</label>
+              <select name="category_id" class="form-select">
+                <option value="">— None —</option>
+                {% for c in categories %}
+                <option value="{{ c.category_id }}">{{ c.category_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6 mb-2">
+              <label class="form-label small">Supplier</label>
+              <select name="supplier_id" class="form-select">
+                <option value="">— None —</option>
+                {% for s in suppliers %}
+                <option value="{{ s.supplier_id }}">{{ s.supplier_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-4 mb-2">
+              <label class="form-label small">Price</label>
+              <input type="number" step="0.01" name="price" class="form-control" value="0" required>
+            </div>
+            <div class="col-4 mb-2">
+              <label class="form-label small">Quantity</label>
+              <input type="number" name="quantity" class="form-control" value="0" required>
+            </div>
+            <div class="col-4 mb-2">
+              <label class="form-label small">Reorder Level</label>
+              <input type="number" name="reorder_level" class="form-control" value="5" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-dark">Add Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Import Excel Modal -->
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form method="POST" action="{{ url_for('import_products') }}" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Import Products from Excel</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">
+            Upload an <code>.xlsx</code> file with columns: <strong>Product Name</strong> (required),
+            Category, Supplier, Barcode, Price, Quantity, Reorder Level.
+            If a product already exists (matched by name), its quantity will be
+            <strong>added</strong> to the current stock and the change will show up in Stock In history.
+          </p>
+          <a href="{{ url_for('import_template') }}" class="small">
+            <i class="bi bi-download me-1"></i>Download a blank template
+          </a>
+          <div class="mt-3">
+            <label class="form-label small">Excel File (.xlsx)</label>
+            <input type="file" name="excel_file" class="form-control" accept=".xlsx" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-dark"><i class="bi bi-upload me-1"></i>Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

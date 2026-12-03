@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+{% block title %}Stock Out - Inventory Management System{% endblock %}
+{% block content %}
+<h3 class="fw-bold mb-4">Stock Out</h3>
+{% if session.get('role') == 'User' %}
+<div class="alert alert-info small d-print-none">
+  <i class="bi bi-info-circle me-1"></i>Choose what you need and send the request. Staff or an Administrator
+  will approve it, and you'll get a pop-up here when they do. Stock is only released once it's approved.
+  You can only see your own requests.
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3">{% if session.get('role') == 'User' %}Request Stock{% else %}Record Stock Out{% endif %}</h6>
+      <form method="POST" id="stockOutForm">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+
+        <div id="itemRows">
+          <div class="item-row border rounded p-2 mb-2 position-relative">
+            <label class="form-label small mb-1">Product</label>
+            <input type="text" class="form-control form-control-sm product-search mb-1"
+                   placeholder="Type product name or barcode..." autocomplete="off" required>
+            <div class="product-suggestions list-group position-absolute w-100 shadow-sm"
+                 style="z-index: 1055; display:none; max-height:220px; overflow-y:auto;"></div>
+            <select class="form-select form-select-sm product-dropdown mb-1">
+              <option value="">— or choose from list —</option>
+              {% for p in products %}
+              <option value="{{ p.product_id }}">{{ p.product_name }}{% if p.barcode %} ({{ p.barcode }}){% endif %}</option>
+              {% endfor %}
+            </select>
+            <input type="hidden" name="product_id" class="product-id-field">
+
+            <label class="form-label small mb-1 mt-2">Quantity</label>
+            <div class="d-flex gap-2">
+              <input type="number" name="quantity" min="1" class="form-control form-control-sm" placeholder="Qty" required>
+              <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" style="display:none;" title="Remove item">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="addItemBtn" class="btn btn-sm btn-outline-dark w-100 mb-3">
+          <i class="bi bi-plus-lg me-1"></i>Add Another Item
+        </button>
+
+        <div class="mb-2">
+          <label class="form-label small">Requisitioner (optional)</label>
+          <input type="text" name="customer" class="form-control" list="employeeList"
+                 placeholder="Select or type a name" autocomplete="off"
+                 {% if session.get('role') == 'User' %}value="{{ session.get('username') }}"{% endif %}>
+          <datalist id="employeeList">
+            {% for e in employees %}
+            <option value="{{ e }}">
+            {% endfor %}
+          </datalist>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Date</label>
+          <input type="date" name="date_out" class="form-control" value="{{ today }}" required
+                 {% if session.get('role') == 'User' %}readonly{% endif %}>
+        </div>
+        <button type="submit" class="btn btn-dark w-100">{% if session.get('role') == 'User' %}<i class="bi bi-send me-1"></i>Send Request{% else %}<i class="bi bi-box-arrow-up me-1"></i>Record Stock Out{% endif %}</button>
+      </form>
+    </div>
+
+    {% if session.get('role') != 'User' %}
+    <div class="card p-3 mt-3">
+      <h6 class="fw-bold mb-3">Requisitioner Report</h6>
+      <p class="text-muted small mb-2">Print everything a requisitioner has taken, across every date and request.</p>
+      <form method="GET" action="{{ url_for('stock_out_customer_report') }}">
+        <div class="mb-2">
+          <label class="form-label small">Requisitioner</label>
+          <input list="customerList" name="customer" class="form-control form-control-sm"
+                 placeholder="Type or pick a requisitioner..." required>
+          <datalist id="customerList">
+            {% for c in customers %}
+            <option value="{{ c }}">
+            {% endfor %}
+          </datalist>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small">From (optional)</label>
+            <input type="date" name="start_date" class="form-control form-control-sm">
+          </div>
+          <div class="col-6">
+            <label class="form-label small">To (optional)</label>
+            <input type="date" name="end_date" class="form-control form-control-sm">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-dark w-100">
+          <i class="bi bi-receipt-cutoff me-1"></i>View / Print Report
+        </button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-8">
+    {% if session.get('role') == 'User' %}
+    <div class="card p-3" id="myRequests">
+      <h6 class="fw-bold mb-3">My Requests</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Request</th><th>Sent</th><th>Items</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {% for r in my_requests %}
+            <tr>
+              <td class="small text-muted">{{ r.ref }}</td>
+              <td class="small">{{ r.created_pretty }}</td>
+              <td>{{ r.items_text or "—" }}</td>
+              <td>
+                {% if r.status == 'Pending' %}
+                  <span class="badge bg-warning text-dark">Pending approval</span>
+                {% elif r.status == 'Approved' %}
+                  {% if r.all_voided %}
+                    <span class="badge bg-dark">Cancelled after approval</span>
+                  {% elif r.received_pretty %}
+                    <span class="badge bg-success">Approved</span>
+                    <span class="badge bg-info text-dark">Received</span>
+                  {% elif r.voided_lines %}
+                    <span class="badge bg-success">Approved</span>
+                    <span class="badge bg-warning text-dark">Partly voided</span>
+                  {% elif r.fulfillment_status == 'On the Way' %}
+                    <span class="badge bg-success">Approved</span>
+                    <span class="badge bg-primary">On the Way</span>
+                  {% elif r.fulfillment_status == 'For Pick-up' %}
+                    <span class="badge bg-success">Approved</span>
+                    <span class="badge bg-info text-dark">For Pick-up</span>
+                  {% else %}
+                    <span class="badge bg-success">Approved</span>
+                  {% endif %}
+                  <div class="small text-muted">by {{ r.decided_by_name or "—" }}, {{ r.decided_pretty }}{% if r.so_ref %} &middot; {{ r.so_ref }}{% endif %}</div>
+                  {% if r.received_pretty %}
+                    <div class="small text-muted">Received {{ r.received_pretty }}</div>
+                  {% endif %}
+                  {% for v in r.voided_lines %}
+                    <div class="small text-danger mt-1">Voided: {{ v.product }} &times; {{ v.qty }} &mdash; {{ v.reason }} <span class="text-muted">(by {{ v.by or "—" }}, {{ v.when }})</span></div>
+                  {% endfor %}
+                {% else %}
+                  <span class="badge bg-danger">Declined</span>
+                  <div class="small text-muted">by {{ r.decided_by_name or "—" }}, {{ r.decided_pretty }}</div>
+                  {% if r.decision_note %}<div class="small">Reason: {{ r.decision_note }}</div>{% endif %}
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if r.status == 'Approved' and r.stockout_request_id %}
+                <a href="{{ url_for('stock_out_ris', request_id=r.stockout_request_id) }}" class="btn btn-sm btn-outline-dark" title="View / Print RIS">
+                  <i class="bi bi-file-earmark-text"></i>
+                </a>
+                {% if not r.all_voided and not r.received_pretty %}
+                <form method="POST" action="{{ url_for('confirm_receipt', request_id=r.request_id) }}" class="d-inline"
+                      onsubmit="return confirm('Confirm that you have received this item? This cannot be undone.');">
+                  <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sm btn-success" title="Confirm you received this">
+                    <i class="bi bi-check-circle me-1"></i>Confirm Receipt
+                  </button>
+                </form>
+                {% endif %}
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4">You haven't sent any requests yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3">
+        Stock Out History
+        {% if total_history %}<span class="text-muted fw-normal small">&middot; {{ total_history }} total</span>{% endif %}
+      </h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle">
+          <thead><tr><th>Date</th><th>Req #</th><th>Product</th><th>Qty</th><th>Requisitioner</th><th>Recorded By</th><th></th></tr></thead>
+          <tbody>
+          {% for h in history %}
+            <tr {% if h.voided %}class="table-light text-muted"{% endif %}>
+              <td {% if h.voided %}class="text-decoration-line-through"{% endif %}>{{ h.date_out }}</td>
+              <td class="text-muted small">SO-{{ "%06d"|format(h.request_id or h.stockout_id) }}</td>
+              <td {% if h.voided %}class="text-decoration-line-through"{% endif %}>{{ h.product_name }}</td>
+              <td class="{% if h.voided %}text-decoration-line-through{% else %}text-danger fw-semibold{% endif %}">-{{ h.quantity }}</td>
+              <td>{{ h.customer or "—" }}</td>
+              <td>{{ h.username or "—" }}</td>
+              <td class="text-end">
+                {% if h.voided %}
+                  <a href="{{ url_for('stock_out_ris', request_id=h.request_id or h.stockout_id) }}" class="btn btn-sm btn-outline-dark me-1" title="View / Print RIS">
+                    <i class="bi bi-file-earmark-text"></i>
+                  </a>
+                  <span class="badge bg-secondary">VOIDED</span>
+                  <div class="small mt-1">{{ h.void_reason }}<br>
+                    <span class="text-muted">by {{ h.voided_by_display or "—" }}, {{ (h.voided_at or "").replace("T", " ") }}</span></div>
+                {% elif session.get('role') != 'User' %}
+                  <a href="{{ url_for('stock_out_slip', request_id=h.request_id or h.stockout_id) }}" class="btn btn-sm btn-outline-dark" title="View / Print Slip">
+                    <i class="bi bi-receipt"></i>
+                  </a>
+                  <a href="{{ url_for('stock_out_ris', request_id=h.request_id or h.stockout_id) }}" class="btn btn-sm btn-outline-dark" title="View / Print RIS">
+                    <i class="bi bi-file-earmark-text"></i>
+                  </a>
+                  <button type="button" class="btn btn-sm btn-outline-danger js-void-btn" title="Void this entry"
+                          data-action="{{ url_for('void_stock_out', stockout_id=h.stockout_id) }}"
+                          data-summary="SO-{{ '%06d'|format(h.request_id or h.stockout_id) }}: {{ h.product_name }} -{{ h.quantity }} ({{ h.customer or 'walk-in' }}, {{ h.date_out }})">
+                    <i class="bi bi-slash-circle"></i>
+                  </button>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-4">No stock-out records yet.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "_pagination.html" %}
+      <p class="text-muted small mb-0 mt-2">
+        <i class="bi bi-info-circle me-1"></i>Items sharing the same Req # were requested together and will
+        print on one combined slip.
+      </p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% set void_kind = 'out' %}{% include '_void_modal.html' %}
+
+<script id="productsData" type="application/json">{{ products_json | tojson }}</script>
+<script>
+(function () {
+  const PRODUCTS = JSON.parse(document.getElementById('productsData').textContent);
+
+  function renderSuggestions(row, query) {
+    const box = row.querySelector('.product-suggestions');
+    const q = query.trim().toLowerCase();
+    box.innerHTML = '';
+
+    if (!q) { box.style.display = 'none'; return; }
+
+    const matches = PRODUCTS.filter(function (p) {
+      return p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q));
+    }).slice(0, 8);
+
+    if (matches.length === 0) {
+      box.innerHTML = '<div class="list-group-item small text-muted">No matching products</div>';
+      box.style.display = 'block';
+      return;
+    }
+
+    matches.forEach(function (p) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'list-group-item list-group-item-action small py-1';
+      item.textContent = p.name + (p.barcode ? ' (' + p.barcode + ')' : '') + ' — available: ' + p.qty;
+      item.dataset.id = p.id;
+      item.dataset.name = p.name;
+      box.appendChild(item);
+    });
+    box.style.display = 'block';
+  }
+
+  function selectProduct(row, id, name) {
+    row.querySelector('.product-search').value = name;
+    row.querySelector('.product-id-field').value = id;
+    row.querySelector('.product-suggestions').style.display = 'none';
+    const dropdown = row.querySelector('.product-dropdown');
+    if (dropdown) dropdown.value = id;
+  }
+
+  function byId(id) {
+    return PRODUCTS.find(function (p) { return String(p.id) === String(id); });
+  }
+
+  const itemRows = document.getElementById('itemRows');
+
+  itemRows.addEventListener('change', function (e) {
+    if (e.target.classList.contains('product-dropdown')) {
+      const row = e.target.closest('.item-row');
+      const id = e.target.value;
+      if (!id) {
+        row.querySelector('.product-search').value = '';
+        row.querySelector('.product-id-field').value = '';
+        return;
+      }
+      const p = byId(id);
+      if (p) selectProduct(row, p.id, p.name);
+    }
+  });
+
+  itemRows.addEventListener('input', function (e) {
+    if (e.target.classList.contains('product-search')) {
+      const row = e.target.closest('.item-row');
+      row.querySelector('.product-id-field').value = ''; // typing invalidates a prior selection
+      const dropdown = row.querySelector('.product-dropdown');
+      if (dropdown) dropdown.value = '';
+      renderSuggestions(row, e.target.value);
+    }
+  });
+
+  itemRows.addEventListener('focusin', function (e) {
+    if (e.target.classList.contains('product-search') && e.target.value.trim()) {
+      renderSuggestions(e.target.closest('.item-row'), e.target.value);
+    }
+  });
+
+  itemRows.addEventListener('click', function (e) {
+    const suggestion = e.target.closest('.product-suggestions .list-group-item[data-id]');
+    if (suggestion) {
+      const row = suggestion.closest('.item-row');
+      selectProduct(row, suggestion.dataset.id, suggestion.dataset.name);
+      return;
+    }
+    const removeBtn = e.target.closest('.remove-row-btn');
+    if (removeBtn) {
+      removeBtn.closest('.item-row').remove();
+      updateRemoveButtons();
+    }
+  });
+
+  // Hide suggestions when clicking anywhere outside a row
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.item-row')) {
+      document.querySelectorAll('.product-suggestions').forEach(function (b) { b.style.display = 'none'; });
+    }
+  });
+
+  document.getElementById('addItemBtn').addEventListener('click', function () {
+    const firstRow = itemRows.querySelector('.item-row');
+    const newRow = firstRow.cloneNode(true);
+    newRow.querySelector('.product-search').value = '';
+    newRow.querySelector('.product-id-field').value = '';
+    newRow.querySelector('.product-suggestions').innerHTML = '';
+    newRow.querySelector('.product-suggestions').style.display = 'none';
+    const dropdown = newRow.querySelector('.product-dropdown');
+    if (dropdown) dropdown.value = '';
+    newRow.querySelector('input[name="quantity"]').value = '';
+    itemRows.appendChild(newRow);
+    updateRemoveButtons();
+  });
+
+  function updateRemoveButtons() {
+    const rows = document.querySelectorAll('.item-row');
+    rows.forEach(function (row) {
+      row.querySelector('.remove-row-btn').style.display = rows.length > 1 ? 'inline-block' : 'none';
+    });
+  }
+
+  document.getElementById('stockOutForm').addEventListener('submit', function (e) {
+    const rows = document.querySelectorAll('.item-row');
+    for (const row of rows) {
+      const idField = row.querySelector('.product-id-field');
+      const searchField = row.querySelector('.product-search');
+      if (searchField.value.trim() && !idField.value) {
+        e.preventDefault();
+        searchField.classList.add('is-invalid');
+        alert('Please pick a product from the suggestions list for: "' + searchField.value + '". Typing a name alone isn\'t enough — click a match first.');
+        searchField.focus();
+        return;
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}
